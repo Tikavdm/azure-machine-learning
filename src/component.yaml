@@ -1,0 +1,52 @@
+$schema: https://azuremlschemas.azureedge.net/latest/commandComponent.schema.json
+name: batch_scoring_monitor
+display_name: Batch Scoring Monitor
+version: 1.0.0
+type: command
+description: Lightweight monitoring component for batch scoring pipelines with visual outputs
+
+inputs:
+  predictions:
+    type: uri_file
+    description: Path to predictions file (CSV, Parquet, or JSON)
+  actuals:
+    type: uri_file
+    optional: true
+    description: Path to actuals/ground truth file (optional)
+  prediction_col:
+    type: string
+    description: Name of the prediction column
+  actual_col:
+    type: string
+    optional: true
+    description: Name of the actual/target column (if actuals provided)
+  task_type:
+    type: string
+    default: regression
+    enum:
+      - regression
+      - classification
+    description: Type of ML task
+  reference_stats:
+    type: uri_file
+    optional: true
+    description: Path to reference statistics JSON file for drift detection
+
+outputs:
+  monitoring_output:
+    type: uri_folder
+    description: Output directory containing monitoring visualizations and metrics
+
+code: ../src
+
+environment: azureml://registries/azureml/environments/sklearn-1.5/versions/11
+
+command: >-
+  python batch_monitor.py
+  --predictions ${{inputs.predictions}}
+  $[[--actuals ${{inputs.actuals}}]]
+  --prediction_col ${{inputs.prediction_col}}
+  $[[--actual_col ${{inputs.actual_col}}]]
+  --task_type ${{inputs.task_type}}
+  $[[--reference_stats ${{inputs.reference_stats}}]]
+  --output_dir ${{outputs.monitoring_output}}
