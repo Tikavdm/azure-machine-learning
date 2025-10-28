@@ -27,6 +27,8 @@ class BatchScoringMonitor:
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self.metrics = {}
         self.timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        self.predictions = None
+        self.actuals = None
 
     def load_data(self, predictions_path, actuals_path=None):
         """Load prediction data and optionally ground truth"""
@@ -88,7 +90,7 @@ class BatchScoringMonitor:
 
         current_mean = preds.mean()
         current_std = preds.std()
-    
+
         drift_detected = False
         drift_info = {}
 
@@ -167,14 +169,14 @@ class BatchScoringMonitor:
                 'recall': float(recall),
                 'f1_score': float(f1)
             }
-            
+
             # Try to compute AUC if prediction probabilities are available
             try:
                 if 'prediction_proba' in merged.columns:
                     auc = roc_auc_score(y_true, merged['prediction_proba'], multi_class='ovr')
                     metrics['auc'] = float(auc)
                     print(f"  AUC: {auc:.4f}")
-            except:
+            except (ValueError, TypeError):
                 pass
 
             print(f"  Accuracy: {accuracy:.4f}")
@@ -185,17 +187,17 @@ class BatchScoringMonitor:
         self.metrics['performance'] = metrics
         return metrics
 
-    def generate_visualizations(self, prediction_col, actual_col=None, task_type='regression'):
+    def generate_visualizations(self, prediction_col, actual_col=None):
         """Generate monitoring visualizations"""
         print("\n=== Generating Visualizations ===")
 
         # 1. Prediction Distribution
-        fig, axes = plt.subplots(2, 2, figsize=(15, 12))
+        _, axes = plt.subplots(2, 2, figsize=(15, 12))
 
         # Distribution plot
         ax = axes[0, 0]
         self.predictions[prediction_col].hist(bins=50, ax=ax, edgecolor='black', alpha=0.7)
-        ax.axvline(self.predictions[prediction_col].mean(), color='red', linestyle='--', 
+        ax.axvline(self.predictions[prediction_col].mean(), color='red', linestyle='--',
                    linewidth=2, label=f'Mean: {self.predictions[prediction_col].mean():.2f}')
         ax.set_xlabel('Prediction Value')
         ax.set_ylabel('Frequency')
@@ -240,7 +242,7 @@ class BatchScoringMonitor:
             ax.set_title('Actual vs Predicted')
             ax.legend()
         else:
-            ax.text(0.5, 0.5, 'No actuals provided', 
+            ax.text(0.5, 0.5, 'No actuals provided',
                    horizontalalignment='center', verticalalignment='center',
                    transform=ax.transAxes, fontsize=12)
             ax.set_title('Actual vs Predicted (N/A)')
@@ -262,50 +264,50 @@ class BatchScoringMonitor:
         self.metrics['run_date'] = datetime.now().isoformat()
 
         metrics_path = self.output_dir / f'metrics_{self.timestamp}.json'
-        with open(metrics_path, 'w') as f:
+        with open(metrics_path, 'w', encoding='utf-8') as f:
             json.dump(self.metrics, f, indent=2)
 
         print(f"\n=== Metrics saved to: {metrics_path} ===")
         return str(metrics_path)
-    
+
     def generate_summary_report(self):
         """Generate a text summary report"""
         report_path = self.output_dir / f'summary_report_{self.timestamp}.txt'
-        
-        with open(report_path, 'w') as f:
+
+        with open(report_path, 'w', encoding='utf-8') as f:
             f.write("="*60 + "\n")
             f.write("BATCH SCORING MONITORING REPORT\n")
             f.write("="*60 + "\n")
             f.write(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n\n")
-            
+
             f.write("BASIC STATISTICS\n")
             f.write("-"*60 + "\n")
             for key, value in self.metrics.get('basic_stats', {}).items():
                 f.write(f"{key:20s}: {value}\n")
-            
+
             if 'drift_detection' in self.metrics:
                 f.write("\n" + "="*60 + "\n")
                 f.write("DATA DRIFT DETECTION\n")
                 f.write("-"*60 + "\n")
                 for key, value in self.metrics['drift_detection'].items():
                     f.write(f"{key:20s}: {value}\n")
-            
+
             if 'performance' in self.metrics:
                 f.write("\n" + "="*60 + "\n")
                 f.write("MODEL PERFORMANCE\n")
                 f.write("-"*60 + "\n")
                 for key, value in self.metrics['performance'].items():
                     f.write(f"{key:20s}: {value:.4f}\n")
-            
+
             f.write("\n" + "="*60 + "\n")
-        
+
         print(f"  Summary report saved: {report_path}")
         return str(report_path)
 
 
 def main():
     parser = argparse.ArgumentParser(description='Lightweight Batch Scoring Monitor')
-    
+
     # Input arguments
     parser.add_argument('--predictions', type=str, required=True,
                        help='Path to predictions file (CSV, Parquet, or JSON)')
@@ -315,22 +317,22 @@ def main():
                        help='Name of the prediction column')
     parser.add_argument('--actual_col', type=str, default=None,
                        help='Name of the actual/target column (if actuals provided)')
-    
+
     # Task type
     parser.add_argument('--task_type', type=str, default='regression',
                        choices=['regression', 'classification'],
                        help='Type of ML task')
-    
+
     # Reference statistics for drift detection
     parser.add_argument('--reference_stats', type=str, default=None,
                        help='Path to reference statistics JSON file for drift detection')
-    
+
     # Output
     parser.add_argument('--output_dir', type=str, required=True,
                        help='Output directory for monitoring artifacts')
-    
+
     args = parser.parse_args()
-    
+
     print("="*60)
     print("BATCH SCORING MONITOR")
     print("="*60)
@@ -340,37 +342,37 @@ def main():
     print(f"Task type: {args.task_type}")
     print(f"Output directory: {args.output_dir}")
     print("="*60)
-    
+
     # Initialize monitor
     monitor = BatchScoringMonitor(args.output_dir)
-    
+
     # Load data
     monitor.load_data(args.predictions, args.actuals)
-    
+
     # Compute basic statistics
     monitor.compute_basic_stats(args.prediction_col)
-    
+
     # Load reference stats if provided
     reference_stats = None
     if args.reference_stats:
-        with open(args.reference_stats, 'r') as f:
+        with open(args.reference_stats, 'r', encoding='utf-8') as f:
             reference_data = json.load(f)
             reference_stats = reference_data.get('basic_stats')
-    
+
     # Drift detection
     monitor.detect_data_drift(args.prediction_col, reference_stats)
-    
+
     # Compute performance metrics if actuals provided
     if args.actuals and args.actual_col:
         monitor.compute_model_metrics(args.prediction_col, args.actual_col, args.task_type)
-    
+
     # Generate visualizations
-    monitor.generate_visualizations(args.prediction_col, args.actual_col, args.task_type)
-    
+    monitor.generate_visualizations(args.prediction_col, args.actual_col)
+
     # Save outputs
     monitor.save_metrics()
     monitor.generate_summary_report()
-    
+
     print("\n" + "="*60)
     print("MONITORING COMPLETED SUCCESSFULLY")
     print("="*60)

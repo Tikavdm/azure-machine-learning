@@ -37,7 +37,7 @@ outputs:
     type: uri_folder
     description: Output directory containing monitoring visualizations and metrics
 
-code: ../src
+code: .
 
 environment: azureml://registries/azureml/environments/sklearn-1.5/versions/11
 
